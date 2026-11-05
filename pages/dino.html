@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Задание 1 — DinoWorld</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/pic.css">
+</head>
+<body>
+
+<div id="container" class="site">
+
+  <header id="header" class="site-header">
+    <a id="logo" class="site-header__brand" href="../index.html" aria-label="DinoWorld — главная">
+      <span id="logo-mark" class="site-header__mark" aria-hidden="true"><span class="logo-toe"></span></span>
+      <span id="logo-text" class="site-header__name">DinoWorld</span>
+    </a>
+    <p id="site-slogan" class="site-header__slogan">Учебный проект о древних ящерах</p>
+  </header>
+
+  <nav id="menu" class="site-nav" aria-label="Основное меню">
+    <p class="menu-title site-nav__title">Меню сайта</p>
+    <ul class="site-nav__list">
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="../index.html">Главная</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="history.html">История динозавров</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="tasks.html">Задания</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="gallery.html">Галерея</a></li>
+    </ul>
+  </nav>
+
+  <main id="content" class="site-content">
+    <p class="back-link"><a href="tasks.html">← К списку заданий</a></p>
+    <h1>Задание 1. Рисунок средствами CSS</h1>
+    <p>На этой странице расположен рисунок динозавра. Он собран из элементов
+      HTML, а его части оформлены в отдельном файле pic.css.</p>
+    <p>Тело, голова и лапы сделаны с помощью размеров, фона и скругления углов.
+      Для глаз и листьев используются небольшие элементы, а для некоторых
+      деталей — псевдоэлементы ::before и ::after.</p>
+    <h2>Результат работы</h2>
+    <div class="picture" role="img" aria-label="Зелёный динозаврик">
+      <div class="branch">
+        <span class="leaf leaf-a"></span>
+        <span class="leaf leaf-b"></span>
+        <span class="leaf leaf-c"></span>
+      </div>
+
+      <div class="dino">
+        <div class="tail"></div>
+        <div class="body"></div>
+        <div class="belly"></div>
+
+        <div class="back-leg leg-left">
+          <span class="foot"></span>
+        </div>
+        <div class="back-leg leg-right">
+          <span class="foot"></span>
+        </div>
+
+        <div class="neck"></div>
+        <div class="head"></div>
+        <span class="eye eye-left"></span>
+        <span class="eye eye-right"></span>
+        <span class="nostril"></span>
+        <span class="mouth"></span>
+        <span class="tooth tooth-a"></span>
+        <span class="tooth tooth-b"></span>
+        <span class="horn horn-a"></span>
+        <span class="horn horn-b"></span>
+        <div class="arm arm-left"><span></span></div>
+        <div class="arm arm-right"><span></span></div>
+      </div>
+
+      <div class="grass grass-a"></div>
+      <div class="grass grass-b"></div>
+      <div class="grass grass-c"></div>
+
+      <div class="ground"></div>
+    </div>
+
+    
+    <h2>Что использовано</h2>
+    <ul class="work-list">
+      <li>Относительное положение контейнера и абсолютное положение деталей.</li>
+      <li>Скругления border-radius и повороты transform.</li>
+      <li>Градиенты для окраски динозавра и земли.</li>
+    </ul>
+  </main>
+
+  <div id="clear-content"></div>
+
+  <footer id="footer" class="site-footer">
+    <p>DinoWorld — учебный проект по вёрстке</p>
+  </footer>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Задание 2. Flexbox - DinoWorld</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/pic.css">
+</head>
+<body>
+
+<div id="container" class="site">
+
+  <header id="header" class="site-header">
+    <a id="logo" class="site-header__brand" href="../index.html" aria-label="DinoWorld - главная">
+      <span id="logo-mark" class="site-header__mark" aria-hidden="true"><span class="logo-toe"></span></span>
+      <span id="logo-text" class="site-header__name">DinoWorld</span>
+    </a>
+    <p id="site-slogan" class="site-header__slogan">Учебный проект о древних ящерах</p>
+  </header>
+
+  <nav id="menu" class="site-nav" aria-label="Основное меню">
+    <p class="menu-title site-nav__title">Меню сайта</p>
+    <ul class="site-nav__list">
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="../index.html">Главная</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="history.html">История динозавров</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="tasks.html">Задания</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="gallery.html">Галерея</a></li>
+    </ul>
+  </nav>
+
+  <main id="content" class="site-content">
+    <p><a href="tasks.html">← К списку заданий</a></p>
+    <h1>Задание 2. Flexbox-ролик</h1>
+    <p>В этой работе сделан анимированный ролик по варианту 3.
+      Размер самого компонента - 200 × 200 пикселей. Для расположения
+      элементов используется Flexbox, а анимации выполнены средствами CSS.</p>
+    <h2>Результат работы</h2>
+    <iframe class="lab-frame" src="../labs/flexbox/index.html"
+      title="Flexbox-ролик: принц, лягушка и принцесса"></iframe>
+    <h2>Как проверить</h2>
+    <p>Наведите мышь на ролик: появится надпись «Ты кто?»,
+      а лягушка подойдёт к принцу. При наведении на принца он качает головой,
+      при наведении на лягушку она слегка прыгает.</p>
+    <p>Удерживайте кнопку мыши на ролике: лягушка исчезнет,
+      появится принцесса и надпись «Я принцесса!». К ролику применяется
+      эффект сепии. После отпускания кнопки он возвращается к состоянию наведения.</p>
+    <p><a href="../labs/flexbox/index.html">Открыть ролик отдельно</a></p>
+  </main>
+
+  <div id="clear-content"></div>
+
+  <footer id="footer" class="site-footer">
+    <p>DinoWorld - учебный проект по вёрстке</p>
+  </footer>
+
+</div>
+
+</body>
+</html>
