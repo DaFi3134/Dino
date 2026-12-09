@@ -1,0 +1,760 @@
+(function () {
+  'use strict';
+
+  const Store = window.CarsAppStorage;
+  const users = Store.getUsers();
+  if (!users || !users.p1) {
+    window.location.replace('cars-auth.html');
+    return;
+  }
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  function makePattern(base, d1, d2) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = base;
+    g.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 240; i++) {
+      g.fillStyle = i % 2 === 0 ? d1 : d2;
+      g.fillRect(Math.random() * 64, Math.random() * 64, 2, 2);
+    }
+    return ctx.createPattern(c, 'repeat');
+  }
+
+  const TEXTURES = {
+    grass: makePattern('#355e2b', '#284a20', '#447338'),
+    sand: makePattern('#c9a66b', '#b38f54', '#d9b982'),
+    asphalt: makePattern('#2f353d', '#1f242a', '#434b56'),
+    f1Asphalt: makePattern('#26292e', '#181a1d', '#383d45')
+  };
+
+  function measurePath(pts, closed) {
+    const cum = [0];
+    let total = 0;
+    const count = closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < count; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      total += Math.hypot(b.x - a.x, b.y - a.y);
+      cum.push(total);
+    }
+    return { cum, total, closed };
+  }
+
+  function pointAt(pts, meas, progress) {
+    const p = meas.closed ? ((progress % 1) + 1) % 1 : Math.max(0, Math.min(1, progress));
+    const target = p * meas.total;
+    let seg = 0;
+    for (let i = 0; i < meas.cum.length - 1; i++) {
+      if (target <= meas.cum[i + 1]) { seg = i; break; }
+    }
+    const segLen = (meas.cum[seg + 1] - meas.cum[seg]) || 1;
+    const t = (target - meas.cum[seg]) / segLen;
+    const a = pts[seg], b = pts[(seg + 1) % pts.length];
+    return {
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      angle: Math.atan2(b.y - a.y, b.x - a.x)
+    };
+  }
+
+  function projectToTrack(pts, closed, x, y) {
+    const meas = measurePath(pts, closed);
+    const count = closed ? pts.length : pts.length - 1;
+    let best = { dist: Infinity, progress: 0 };
+    for (let i = 0; i < count; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2));
+      const d = Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+      if (d < best.dist) {
+        best = { dist: d, progress: meas.total ? (meas.cum[i] + (meas.cum[i + 1] - meas.cum[i]) * t) / meas.total : 0 };
+      }
+    }
+    return best;
+  }
+
+  function findLongestSegment(pts) {
+    let idx = 0, maxLen = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len > maxLen) { maxLen = len; idx = i; }
+    }
+    const a = pts[idx], b = pts[(idx + 1) % pts.length];
+    return {
+      idx,
+      len: maxLen,
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
+      angle: Math.atan2(b.y - a.y, b.x - a.x)
+    };
+  }
+
+  const state = {
+    level: 1,
+    unlocked: 1,
+    completed: { 1: false, 2: false, 3: false },
+    levelScores: { 1: 0, 2: 0, 3: 0 },
+    totalPenalties: 0,
+    speed: 160,
+    l2Mode: users.twoPlayers ? 'friend' : 'bot',
+    active: false,
+    finished: false,
+    startTime: 0,
+    elapsed: 0,
+    keys: {},
+    dragging: false,
+    track: null,
+    l1: { progress: 0, checkpoints: [0.25, 0.55, 0.82], passed: new Set(), score: 0, penalties: 0, offroadTicks: 0 },
+    l2: { cars: [], botProgress: 0, botTraveled: 0, startLineProgress: 0, lapsToWin: 2, meas: null },
+    l3: { cars: [], traffic: [], bonuses: [], scroll: 0, nitroTimer: 0, duration: 25 }
+  };
+
+  const els = Object.fromEntries([
+    'activePlayersLabel', 'levelTabs', 'speedLabel', 'speedSlider', 'speedValue',
+    'calcTimeBox', 'trackTag', 'offroadAlert', 'missionTitle', 'missionText',
+    'l2ModeBox', 'statTime', 'statGoal', 'statScore', 'statPenalty', 'gameMessage',
+    'startBtn', 'resetBtn', 'finishLevelBtn', 'randomTrackBtn', 'finishAllBtn',
+    'levelModal', 'modalTitle', 'modalDesc', 'modalNextBtn', 'modalRetryBtn'
+  ].map(id => [id, document.getElementById(id)]));
+
+  els.activePlayersLabel.textContent = users.twoPlayers
+    ? `Пилоты: ${users.p1} (WASD) и ${users.p2} (Стрелки)`
+    : `Пилот: ${users.p1}`;
+
+  document.querySelectorAll('input[name="l2Opponent"]').forEach(radio => {
+    radio.checked = radio.value === state.l2Mode;
+    radio.addEventListener('change', () => {
+      state.l2Mode = radio.value;
+      setupLevel(state.level, false);
+    });
+  });
+
+  const fmtTime = sec => {
+    const s = Math.max(0, sec);
+    const m = String(Math.floor(s / 60)).padStart(2, '0');
+    return `${m}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+  };
+
+  const l1TargetSec = () => (((state.track && state.track.distanceKm) || 0.5) / state.speed) * 3600;
+
+  function updateSpeedDisplay() {
+    els.speedValue.textContent = `${state.speed} км/ч`;
+    if (state.level === 1) {
+      els.speedLabel.textContent = 'Скорость синей машины:';
+      els.calcTimeBox.textContent = `Время: ${fmtTime(l1TargetSec())}`;
+    } else if (state.level === 2) {
+      els.speedLabel.textContent = state.l2Mode === 'bot' ? 'Скорость болида-бота:' : 'Макс. скорость F1:';
+      els.calcTimeBox.textContent = 'Режим F1';
+    } else {
+      els.speedLabel.textContent = 'Скорость потока:';
+      els.calcTimeBox.textContent = `Поток: ${Math.round(state.speed * 1.1)} км/ч`;
+    }
+  }
+
+  function generateCircleTrack(closed) {
+    const cx = canvas.width / 2, cy = canvas.height / 2;
+    const count = closed ? (12 + Math.floor(Math.random() * 5)) : (9 + Math.floor(Math.random() * 4));
+    const rx = closed ? 315 : 330, ry = closed ? 162 : 168;
+    const startAngle = Math.random() * Math.PI * 2;
+    const span = closed ? Math.PI * 2 : Math.PI * (1.45 + Math.random() * 0.25);
+    return Array.from({ length: count }, (_, i) => {
+      const theta = startAngle + (i / count) * span + (Math.random() - 0.5) * (span / count) * 0.45;
+      const scale = 0.62 + Math.random() * 0.5;
+      return {
+        x: Math.max(75, Math.min(canvas.width - 75, Math.round(cx + Math.cos(theta) * rx * scale))),
+        y: Math.max(65, Math.min(canvas.height - 65, Math.round(cy + Math.sin(theta) * ry * scale)))
+      };
+    });
+  }
+
+  function pickRandomTrack(lvl) {
+    if (lvl === 1) {
+      const pts = generateCircleTrack(false);
+      const meas = measurePath(pts, false);
+      return { type: 'l1', name: 'Случайный маршрут', distanceKm: Number(Math.max(0.35, meas.total / 2600).toFixed(2)), points: pts };
+    }
+    if (lvl === 2) {
+      return { type: 'f1', name: 'Автодром F1', bg: Math.random() < 0.5 ? 'grass' : 'sand', halfWidth: 44, points: generateCircleTrack(true) };
+    }
+    return { type: 'highway', name: 'Скоростной автобан (Ур. 3)', centerY: 250, halfWidth: 125 };
+  }
+
+  function makeCar(name, color, accent, x, y, angle) {
+    return { name, color, accent, x, y, angle, speed: 0, laps: 0, half: false, score: 0, penalties: 0, offroad: false };
+  }
+
+  function setupLevel(lvl, newRandomTrack) {
+    state.level = lvl;
+    state.active = false;
+    state.finished = false;
+    state.elapsed = 0;
+    els.offroadAlert.hidden = true;
+    els.startBtn.disabled = false;
+    els.startBtn.textContent = 'Старт';
+    els.finishLevelBtn.disabled = true;
+    els.speedSlider.disabled = false;
+
+    els.levelTabs.querySelectorAll('[data-level]').forEach(btn => {
+      const id = Number(btn.dataset.level);
+      btn.classList.toggle('active', id === lvl);
+      btn.classList.toggle('completed', Boolean(state.completed[id]));
+      btn.disabled = id > state.unlocked && !state.completed[id];
+    });
+
+    const expectedType = lvl === 1 ? 'l1' : (lvl === 2 ? 'f1' : 'highway');
+    if (newRandomTrack || !state.track || state.track.type !== expectedType) {
+      state.track = pickRandomTrack(lvl);
+    }
+    els.trackTag.textContent = `Трасса: ${state.track.name}`;
+
+    if (lvl === 1) {
+      els.missionTitle.textContent = 'Уровень 1: Точный маршрут';
+      els.missionText.textContent = 'Веди оранжевую машину (мышью, WASD или Стрелками) по ломаной трассе в темпе синей машины. Не съезжай с асфальта!';
+      els.l2ModeBox.hidden = true;
+      state.l1 = { progress: 0, checkpoints: [0.25, 0.55, 0.82], passed: new Set(), score: 0, penalties: 0, offroadTicks: 0 };
+      els.statGoal.textContent = '0 / 3 точек';
+    } else if (lvl === 2) {
+      els.missionTitle.textContent = 'Уровень 2: Гран-при Формулы-1';
+      els.missionText.textContent = 'Кольцевая трасса F1 (2 круга). Вылет за поребрик на траву/гравий замедляет болид и даёт штраф. Выберите соперника: бот или друг!';
+      els.l2ModeBox.hidden = false;
+
+      const pts = state.track.points;
+      state.l2.meas = measurePath(pts, true);
+      const seg = findLongestSegment(pts);
+      const totalLen = state.l2.meas.total || 1;
+      const lineAlong = state.l2.meas.cum[seg.idx] + seg.len / 2;
+      state.l2.startLineProgress = (lineAlong / totalLen) % 1;
+      state.l2.botTraveled = 0;
+
+      const backDist = Math.min(28, seg.len * 0.25);
+      const startProgress = ((lineAlong - backDist) / totalLen + 1) % 1;
+      const sp = pointAt(pts, state.l2.meas, startProgress);
+      state.l2.botProgress = startProgress;
+
+      const nx = -Math.sin(sp.angle) * 14, ny = Math.cos(sp.angle) * 14;
+      state.l2.cars = [makeCar(users.p1, '#ea580c', '#ffffff', sp.x - nx, sp.y - ny, sp.angle)];
+      if (state.l2Mode === 'friend') {
+        state.l2.cars.push(makeCar(users.p2 || 'Игрок 2', '#2563eb', '#fde047', sp.x + nx, sp.y + ny, sp.angle));
+      }
+      els.statGoal.textContent = '0 / 2 круга';
+    } else {
+      els.missionTitle.textContent = 'Уровень 3: Скоростной автобан';
+      els.missionText.textContent = 'Уклоняйтесь от трафика 25 сек, не вылетайте на обочину. Двойной клик по трассе включает Нитро-ускорение (+бонус)!';
+      els.l2ModeBox.hidden = false;
+      const cy = state.track.centerY;
+      state.l3.cars = [makeCar(users.p1, '#ea580c', '#ffffff', 140, cy - 35, 0)];
+      if (state.l2Mode === 'friend') {
+        state.l3.cars.push(makeCar(users.p2 || 'Игрок 2', '#2563eb', '#fde047', 140, cy + 35, 0));
+      }
+      state.l3.traffic = [];
+      state.l3.bonuses = [];
+      state.l3.scroll = 0;
+      state.l3.nitroTimer = 0;
+      els.statGoal.textContent = '25.0 с';
+    }
+
+    els.statScore.textContent = '0';
+    els.statPenalty.textContent = '0';
+    els.statTime.textContent = '00:00.0';
+    updateSpeedDisplay();
+    els.gameMessage.textContent = 'Настройте скорость ползунком (до 300 км/ч) и нажмите «Старт».';
+    draw();
+  }
+
+  function drawBolide(x, y, angle, mainColor, trimColor, offroad, label, isF1) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (offroad) {
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.42)';
+      ctx.beginPath();
+      ctx.arc(-15, 0, 15 + Math.random() * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(-18, -10, 38, 22);
+    ctx.fillStyle = '#111827';
+    [[-15, -13, 9], [8, -13, 8], [-15, 8, 9], [8, 8, 8]].forEach(([wx, wy, ww]) => ctx.fillRect(wx, wy, ww, 5));
+
+    if (isF1) {
+      ctx.fillStyle = trimColor;
+      ctx.fillRect(-20, -11, 4, 22);
+      ctx.fillRect(17, -10, 4, 20);
+      ctx.fillStyle = mainColor;
+      ctx.beginPath();
+      ctx.moveTo(-17, -8); ctx.lineTo(18, -4); ctx.lineTo(18, 4); ctx.lineTo(-17, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(-2, 0, 4, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = mainColor;
+      ctx.beginPath(); ctx.roundRect(-18, -10, 36, 20, 5); ctx.fill();
+      ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = trimColor;
+      ctx.fillRect(2, -7, 8, 14); ctx.fillRect(-10, -7, 8, 14);
+    }
+    ctx.restore();
+
+    if (label) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 12px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x, y - 17);
+    }
+  }
+
+  function draw() {
+    const tr = state.track;
+    if (!tr) return;
+
+    if (tr.type === 'l1') {
+      ctx.fillStyle = TEXTURES.grass;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const pts = tr.points, meas = measurePath(pts, false);
+
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.lineWidth = 88; ctx.strokeStyle = '#f8fafc'; ctx.stroke();
+      ctx.lineWidth = 78; ctx.strokeStyle = TEXTURES.asphalt; ctx.stroke();
+
+      ctx.save();
+      ctx.setLineDash([14, 14]); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fde047'; ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#16a34a';
+      ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.arc(pts[pts.length - 1].x, pts[pts.length - 1].y, 12, 0, Math.PI * 2); ctx.fill();
+
+      state.l1.checkpoints.forEach((cp, idx) => {
+        const pt = pointAt(pts, meas, cp);
+        ctx.fillStyle = state.l1.passed.has(idx) ? '#22c55e' : '#ffffff';
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#111827'; ctx.stroke();
+        ctx.fillStyle = '#111827'; ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center';
+        ctx.fillText(String(idx + 1), pt.x, pt.y + 4);
+      });
+
+      const pAuto = pointAt(pts, meas, Math.min(1, state.elapsed / l1TargetSec()));
+      const pMan = pointAt(pts, meas, state.l1.progress);
+      drawBolide(pAuto.x - Math.sin(pAuto.angle) * 17, pAuto.y + Math.cos(pAuto.angle) * 17, pAuto.angle, '#2563eb', '#dbeafe', false, 'Бот', false);
+      drawBolide(pMan.x + Math.sin(pMan.angle) * 17, pMan.y - Math.cos(pMan.angle) * 17, pMan.angle, '#ea580c', '#ffedd5', false, users.p1, false);
+    }
+
+    if (tr.type === 'f1') {
+      ctx.fillStyle = tr.bg === 'sand' ? TEXTURES.sand : TEXTURES.grass;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const pts = tr.points;
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.lineWidth = tr.halfWidth * 2 + 8; ctx.strokeStyle = '#dc2626'; ctx.stroke();
+      ctx.lineWidth = tr.halfWidth * 2; ctx.strokeStyle = TEXTURES.f1Asphalt; ctx.stroke();
+      ctx.restore();
+
+      const seg = findLongestSegment(pts);
+      const redHalfW = tr.halfWidth + 4;
+      const spanY = redHalfW * 2;
+      const stripThick = 10, cols = 2;
+      const rows = Math.max(6, Math.round(spanY / 5));
+      const cellW = stripThick / cols, cellH = spanY / rows;
+
+      ctx.save();
+      ctx.translate(seg.midX, seg.midY);
+      ctx.rotate(seg.angle);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#f8fafc' : '#111827';
+          ctx.fillRect(-stripThick / 2 + c * cellW, -redHalfW + r * cellH, cellW + 0.4, cellH + 0.4);
+        }
+      }
+      ctx.restore();
+
+      if (state.l2Mode === 'bot' && state.l2.meas) {
+        const bp = pointAt(pts, state.l2.meas, state.l2.botProgress);
+        drawBolide(bp.x - Math.sin(bp.angle) * 14, bp.y + Math.cos(bp.angle) * 14, bp.angle, '#2563eb', '#ffffff', false, 'Бот F1', true);
+      }
+      state.l2.cars.forEach(c => drawBolide(c.x, c.y, c.angle, c.color, c.accent, c.offroad, c.name, true));
+    }
+
+    if (tr.type === 'highway') {
+      ctx.fillStyle = TEXTURES.grass;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const cy = tr.centerY, hw = tr.halfWidth;
+      ctx.fillStyle = '#dc2626'; ctx.fillRect(0, cy - hw - 8, canvas.width, (hw + 8) * 2);
+      ctx.fillStyle = TEXTURES.asphalt; ctx.fillRect(0, cy - hw, canvas.width, hw * 2);
+
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3;
+      ctx.setLineDash([30, 30]); ctx.lineDashOffset = -state.l3.scroll;
+      [-hw * 0.45, 0, hw * 0.45].forEach(off => {
+        ctx.beginPath(); ctx.moveTo(0, cy + off); ctx.lineTo(canvas.width, cy + off); ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      state.l3.bonuses.forEach(b => {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(b.x, b.y, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#713f12'; ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center';
+        ctx.fillText('+25', b.x, b.y + 4);
+      });
+      state.l3.traffic.forEach(t => drawBolide(t.x, t.y, Math.PI, '#64748b', '#cbd5e1', false, '', false));
+      state.l3.cars.forEach(c => drawBolide(c.x, c.y, 0, c.color, c.accent, c.offroad, c.name, false));
+    }
+  }
+
+  function readControls(car, idx) {
+    const p2 = state.l2Mode === 'friend' && idx === 1;
+    const pick = (k2, k1, kSolo) => p2 ? state.keys[k2] : (state.l2Mode === 'friend' ? state.keys[k1] : (state.keys[k1] || state.keys[kSolo]));
+    return {
+      up: pick('ArrowUp', 'KeyW', 'ArrowUp'),
+      down: pick('ArrowDown', 'KeyS', 'ArrowDown'),
+      left: pick('ArrowLeft', 'KeyA', 'ArrowLeft'),
+      right: pick('ArrowRight', 'KeyD', 'ArrowRight')
+    };
+  }
+
+  let lastTs = 0;
+  function loop(now) {
+    if (!state.active) return;
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    state.elapsed = (now - state.startTime) / 1000;
+
+    if (state.level === 1) stepLevel1(dt);
+    else if (state.level === 2) stepLevel2(dt);
+    else stepLevel3(dt);
+
+    draw();
+    if (state.active) requestAnimationFrame(loop);
+  }
+
+  function stepLevel1(dt) {
+    els.statTime.textContent = fmtTime(state.elapsed);
+    if (state.keys.ArrowRight || state.keys.ArrowUp || state.keys.KeyD || state.keys.KeyW) {
+      advanceL1(state.l1.progress + dt * 0.14);
+    }
+    if (state.elapsed >= l1TargetSec() + 8) {
+      finishCurrentLevel(false, 'Время вышло! Старайтесь двигаться в темпе синей машины.');
+    }
+  }
+
+  function advanceL1(nextP) {
+    if (!state.active || state.level !== 1) return;
+    const prev = state.l1.progress;
+    const p = Math.max(prev, Math.min(1, nextP));
+    state.l1.progress = p;
+    const dur = l1TargetSec();
+
+    state.l1.checkpoints.forEach((cp, idx) => {
+      if (prev < cp && p >= cp && !state.l1.passed.has(idx)) {
+        state.l1.passed.add(idx);
+        const diff = Math.abs(state.elapsed - cp * dur);
+        if (diff <= 3.5) {
+          state.l1.score += 35;
+          els.gameMessage.textContent = `Контрольная точка ${idx + 1} пройдена точно (+35)!`;
+        } else {
+          state.l1.penalties += 10;
+          state.totalPenalties += 10;
+          state.l1.score = Math.max(0, state.l1.score - 10);
+          els.gameMessage.textContent = 'Отклонение от расчётного времени (-10 баллов).';
+        }
+      }
+    });
+
+    els.statGoal.textContent = `${state.l1.passed.size} / 3 точек`;
+    els.statScore.textContent = String(state.l1.score);
+    els.statPenalty.textContent = String(state.l1.penalties);
+
+    if (p >= 0.995) {
+      const fDiff = Math.abs(state.elapsed - dur);
+      if (fDiff <= 4.0) state.l1.score += 50;
+      const ok = state.l1.score >= 80;
+      finishCurrentLevel(ok, ok
+        ? `Отличный темп! Набрано ${state.l1.score} баллов (отклонение ${fDiff.toFixed(1)} с).`
+        : `Финиш достигнут, но набрано ${state.l1.score} из 80 баллов. Попробуйте точнее!`);
+    }
+  }
+
+  function stepLevel2(dt) {
+    els.statTime.textContent = fmtTime(state.elapsed);
+    if (state.l2Mode === 'bot' && state.l2.meas) {
+      const step = (state.speed * 1.15 * dt) / state.l2.meas.total;
+      state.l2.botProgress += step;
+      state.l2.botTraveled += step;
+      if (state.l2.botTraveled >= state.l2.lapsToWin) {
+        finishCurrentLevel(false, 'Бот Формулы-1 финишировал первым! Попробуйте снизить его скорость ползунком или ехать чище.');
+        return;
+      }
+    }
+
+    const maxCarSpeed = Math.max(230, state.speed * 1.35);
+    let anyOff = false;
+
+    state.l2.cars.forEach((car, idx) => {
+      const ctl = readControls(car, idx);
+      if (ctl.up) car.speed += 250 * dt;
+      else if (ctl.down) car.speed -= 290 * dt;
+      else car.speed *= Math.pow(0.32, dt);
+
+      const limitSpd = car.offroad ? maxCarSpeed * 0.42 : maxCarSpeed;
+      car.speed = Math.max(-90, Math.min(limitSpd, car.speed));
+
+      if (Math.abs(car.speed) > 10) {
+        const dir = car.speed >= 0 ? 1 : -1;
+        if (ctl.left) car.angle -= 3.2 * dt * dir;
+        if (ctl.right) car.angle += 3.2 * dt * dir;
+      }
+
+      car.x = Math.max(22, Math.min(canvas.width - 22, car.x + Math.cos(car.angle) * car.speed * dt));
+      car.y = Math.max(22, Math.min(canvas.height - 22, car.y + Math.sin(car.angle) * car.speed * dt));
+
+      const proj = projectToTrack(state.track.points, true, car.x, car.y);
+      const wasOff = car.offroad;
+      car.offroad = proj.dist > state.track.halfWidth;
+      if (car.offroad) {
+        anyOff = true;
+        if (!wasOff) { car.penalties += 1; state.totalPenalties += 1; car.score = Math.max(0, car.score - 15); }
+      }
+
+      const relProg = ((proj.progress - (state.l2.startLineProgress || 0)) % 1 + 1) % 1;
+      if (relProg > 0.42 && relProg < 0.62) car.half = true;
+      if (car.half && relProg < 0.12) {
+        car.half = false;
+        car.laps += 1;
+        car.score += 120;
+        els.gameMessage.textContent = `${car.name} прошёл круг ${car.laps} из ${state.l2.lapsToWin}!`;
+        if (car.laps >= state.l2.lapsToWin) {
+          finishCurrentLevel(true, `Победа! ${car.name} первым завершил Гран-при F1. Очки: ${car.score}, вылетов с трассы: ${car.penalties}.`);
+        }
+      }
+    });
+
+    els.offroadAlert.hidden = !anyOff;
+    const [c1, c2] = state.l2.cars;
+    els.statGoal.textContent = c2 ? `И1: ${c1.laps} | И2: ${c2.laps} / 2` : `${c1.laps} / 2 круга`;
+    els.statScore.textContent = c2 ? `${c1.score} / ${c2.score}` : String(c1.score);
+    els.statPenalty.textContent = c2 ? `${c1.penalties} / ${c2.penalties}` : String(c1.penalties);
+  }
+
+  function stepLevel3(dt) {
+    const rem = Math.max(0, state.l3.duration - state.elapsed);
+    els.statTime.textContent = fmtTime(state.elapsed);
+    els.statGoal.textContent = `${rem.toFixed(1)} с`;
+
+    if (state.l3.nitroTimer > 0) state.l3.nitroTimer -= dt;
+    const mult = state.l3.nitroTimer > 0 ? 1.45 : 1.0;
+    const flowSpd = state.speed * 1.9 * mult;
+    state.l3.scroll = (state.l3.scroll + flowSpd * dt) % 60;
+
+    if (Math.random() < dt * 2.2) {
+      state.l3.traffic.push({ x: canvas.width + 30, y: state.track.centerY + (Math.random() - 0.5) * state.track.halfWidth * 1.65, spd: flowSpd * (0.55 + Math.random() * 0.35) });
+    }
+    if (Math.random() < dt * 0.95) {
+      state.l3.bonuses.push({ x: canvas.width + 20, y: state.track.centerY + (Math.random() - 0.5) * state.track.halfWidth * 1.5 });
+    }
+
+    state.l3.traffic.forEach(t => { t.x -= t.spd * dt; });
+    state.l3.traffic = state.l3.traffic.filter(t => t.x > -40);
+    state.l3.bonuses.forEach(b => { b.x -= flowSpd * 0.85 * dt; });
+    state.l3.bonuses = state.l3.bonuses.filter(b => b.x > -30);
+
+    let anyOff = false;
+    state.l3.cars.forEach((car, idx) => {
+      const ctl = readControls(car, idx);
+      const mSpd = 250 * mult;
+      if (ctl.up) car.y -= mSpd * dt;
+      if (ctl.down) car.y += mSpd * dt;
+      if (ctl.left) car.x -= mSpd * dt;
+      if (ctl.right) car.x += mSpd * dt;
+
+      car.x = Math.max(30, Math.min(canvas.width - 30, car.x));
+      car.y = Math.max(25, Math.min(canvas.height - 25, car.y));
+      car.score += dt * 12 * mult;
+
+      const wasOff = car.offroad;
+      car.offroad = Math.abs(car.y - state.track.centerY) > state.track.halfWidth;
+      if (car.offroad) {
+        anyOff = true;
+        car.score = Math.max(0, car.score - 25 * dt);
+        if (!wasOff) { car.penalties += 1; state.totalPenalties += 1; }
+      }
+
+      state.l3.bonuses = state.l3.bonuses.filter(b => {
+        if (Math.hypot(car.x - b.x, car.y - b.y) < 25) { car.score += 25; return false; }
+        return true;
+      });
+      state.l3.traffic = state.l3.traffic.filter(t => {
+        if (Math.abs(car.x - t.x) < 30 && Math.abs(car.y - t.y) < 18) {
+          car.penalties += 1; state.totalPenalties += 1; car.score = Math.max(0, car.score - 35);
+          els.gameMessage.textContent = `${car.name} столкнулся с машиной (-35)!`;
+          return false;
+        }
+        return true;
+      });
+    });
+
+    els.offroadAlert.hidden = !anyOff;
+    const [c1, c2] = state.l3.cars;
+    const s1 = Math.round(c1.score), s2 = c2 ? Math.round(c2.score) : 0;
+    els.statScore.textContent = c2 ? `${s1} / ${s2}` : String(s1);
+    els.statPenalty.textContent = c2 ? `${c1.penalties} / ${c2.penalties}` : String(c1.penalties);
+
+    if (rem <= 0) {
+      finishCurrentLevel(true, c2
+        ? `Финиш! ${c1.name}: ${s1} очков, ${c2.name}: ${s2} очков.`
+        : `Уровень пройден! Набрано ${s1} очков на скорости ${state.speed} км/ч.`);
+    }
+  }
+
+  function finishCurrentLevel(passed, msg) {
+    state.active = false;
+    state.finished = true;
+    els.offroadAlert.hidden = true;
+    els.startBtn.disabled = true;
+    els.finishLevelBtn.disabled = true;
+    els.speedSlider.disabled = false;
+
+    const lvlScore = state.level === 1 ? state.l1.score : (state.level === 2 ? state.l2.cars[0].score : Math.round(state.l3.cars[0].score));
+    if (passed) {
+      state.completed[state.level] = true;
+      state.levelScores[state.level] = Math.max(state.levelScores[state.level], lvlScore);
+      state.unlocked = Math.max(state.unlocked, Math.min(3, state.level + 1));
+    }
+
+    els.levelTabs.querySelectorAll('[data-level]').forEach(btn => {
+      const id = Number(btn.dataset.level);
+      btn.classList.toggle('completed', Boolean(state.completed[id]));
+      btn.disabled = id > state.unlocked && !state.completed[id];
+    });
+
+    els.modalTitle.textContent = passed ? `Уровень ${state.level} пройден!` : 'Уровень не пройден';
+    els.modalDesc.textContent = msg;
+    els.modalNextBtn.hidden = !passed;
+    els.modalNextBtn.textContent = state.level < 3 ? 'Следующий уровень' : 'В таблицу рейтинга';
+    els.levelModal.hidden = false;
+  }
+
+  function saveAllAndGoRating() {
+    Store.saveGameResult({
+      playerName: users.twoPlayers ? `${users.p1} & ${users.p2}` : users.p1,
+      mode: users.twoPlayers ? '2 игрока' : '1 игрок',
+      levelsPassed: Object.values(state.completed).filter(Boolean).length,
+      totalScore: state.levelScores[1] + state.levelScores[2] + state.levelScores[3],
+      penalties: state.totalPenalties
+    });
+    window.location.href = 'cars-rating.html';
+  }
+
+  function canvasPoint(e) {
+    const r = canvas.getBoundingClientRect();
+    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x: (cx - r.left) * (canvas.width / r.width), y: (cy - r.top) * (canvas.height / r.height) };
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    if (!state.active || state.level !== 1) return;
+    state.dragging = true;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (!state.active || state.level !== 1 || !state.dragging) return;
+    const pt = canvasPoint(e);
+    const proj = projectToTrack(state.track.points, false, pt.x, pt.y);
+    if (proj.dist > 45) {
+      els.offroadAlert.hidden = false;
+      state.l1.offroadTicks += 1;
+      if (state.l1.offroadTicks % 22 === 1) {
+        state.l1.penalties += 5; state.totalPenalties += 5; state.l1.score = Math.max(0, state.l1.score - 5);
+        els.statPenalty.textContent = String(state.l1.penalties);
+        els.statScore.textContent = String(state.l1.score);
+      }
+      return;
+    }
+    els.offroadAlert.hidden = true;
+    advanceL1(Math.min(proj.progress, state.l1.progress + 0.12));
+    draw();
+  });
+
+  canvas.addEventListener('pointerup', () => { state.dragging = false; });
+  canvas.addEventListener('pointercancel', () => { state.dragging = false; });
+
+  canvas.addEventListener('dblclick', () => {
+    if (state.active && state.level === 3) {
+      state.l3.nitroTimer = 2.5;
+      els.gameMessage.textContent = 'НИТРО АКТИВИРОВАНО на 2.5 сек (удвоенные очки)!';
+    }
+  });
+
+  window.addEventListener('keydown', e => {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && state.active) e.preventDefault();
+    state.keys[e.code] = true;
+  });
+  window.addEventListener('keyup', e => { state.keys[e.code] = false; });
+
+  document.querySelectorAll('.m-key').forEach(btn => {
+    const k = btn.dataset.key;
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); state.keys[k] = true; });
+    btn.addEventListener('pointerup', e => { e.preventDefault(); state.keys[k] = false; });
+    btn.addEventListener('pointerleave', () => { state.keys[k] = false; });
+  });
+
+  els.speedSlider.addEventListener('input', () => {
+    if (state.active) return;
+    state.speed = Number(els.speedSlider.value);
+    updateSpeedDisplay();
+  });
+
+  els.levelTabs.querySelectorAll('[data-level]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.level);
+      if (id <= state.unlocked || state.completed[id]) setupLevel(id, true);
+    });
+  });
+
+  els.startBtn.addEventListener('click', () => {
+    if (state.active) return;
+    if (state.finished) setupLevel(state.level, false);
+    state.active = true;
+    state.startTime = performance.now();
+    lastTs = state.startTime;
+    els.startBtn.disabled = true;
+    els.startBtn.textContent = 'Идёт заезд...';
+    els.finishLevelBtn.disabled = false;
+    els.speedSlider.disabled = true;
+    canvas.focus();
+    requestAnimationFrame(loop);
+    if (window.innerWidth <= 900 && canvas) canvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  els.resetBtn.addEventListener('click', () => setupLevel(state.level, false));
+  els.randomTrackBtn.addEventListener('click', () => setupLevel(state.level, true));
+  els.finishLevelBtn.addEventListener('click', () => {
+    if (state.active) finishCurrentLevel(false, 'Уровень завершён досрочно.');
+  });
+  els.finishAllBtn.addEventListener('click', saveAllAndGoRating);
+
+  els.modalNextBtn.addEventListener('click', () => {
+    els.levelModal.hidden = true;
+    if (state.level < 3) setupLevel(state.level + 1, true);
+    else saveAllAndGoRating();
+  });
+
+  els.modalRetryBtn.addEventListener('click', () => {
+    els.levelModal.hidden = true;
+    setupLevel(state.level, true);
+  });
+
+  setupLevel(1, true);
+})();

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Рейтинг — Игра «Автомобили» — DinoWorld</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/cars-game.css">
+</head>
+<body>
+<div id="container" class="site">
+  <header id="header" class="site-header">
+    <a id="logo" class="site-header__brand" href="../index.html" aria-label="DinoWorld - главная">
+      <span id="logo-mark" class="site-header__mark" aria-hidden="true"><span class="logo-toe"></span></span>
+      <span id="logo-text" class="site-header__name">DinoWorld</span>
+    </a>
+    <p id="site-slogan" class="site-header__slogan">Учебный проект о древних ящерах и веб-разработке</p>
+  </header>
+
+  <nav id="menu" class="site-nav" aria-label="Основное меню">
+    <p class="menu-title site-nav__title">Меню сайта</p>
+    <ul class="site-nav__list">
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="../index.html">Главная</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="history.html">История динозавров</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="tasks.html">Задания</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link" href="gallery.html">Галерея</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link nav-game-highlight" href="cars-auth.html" aria-current="page">Игра «Автомобили»</a></li>
+    </ul>
+  </nav>
+
+  <main id="content" class="game-main-area">
+    
+    <div class="game-subnav">
+      <div class="game-subnav__tabs">
+        <a class="subtab-link " href="cars-auth.html">1. Авторизация и правила</a>
+        <a class="subtab-link " href="game.html">2. Игра (3 уровня)</a>
+        <a class="subtab-link active" href="cars-rating.html">3. Рейтинг игроков</a>
+      </div>
+      <span id="activePlayersLabel" style="font-size:0.86em;font-weight:700;color:var(--color-green-dark);"></span>
+    </div>
+    
+<section class="card-box">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div>
+      <h1 style="margin:0;">Рейтинг игроков</h1>
+      <p style="margin:0.3em 0 0;color:#4b5563;">Результаты заездов сохраняются локально в браузере (JSON / localStorage).</p>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <a class="dino-btn-link" href="cars-auth.html">Новая игра (сменить имя)</a>
+      <button type="button" class="c-btn c-btn-danger" id="clearRatingBtn">Очистить таблицу</button>
+    </div>
+  </div>
+
+  <table class="rating-table">
+    <thead>
+      <tr>
+        <th>Место</th>
+        <th>Пилот(ы)</th>
+        <th>Режим</th>
+        <th>Пройдено уровней</th>
+        <th>Итоговые баллы</th>
+        <th>Штрафы / Вылеты</th>
+        <th>Дата</th>
+      </tr>
+    </thead>
+    <tbody id="ratingBody"></tbody>
+  </table>
+</section>
+
+  </main>
+
+  <footer id="footer" class="site-footer">
+    <p>DinoWorld — учебный проект и курсовая игра «Автомобили»</p>
+  </footer>
+</div>
+
+<script src="../js/cars-storage.js"></script>
+<script>
+// @ts-nocheck
+document.addEventListener('DOMContentLoaded', function () {
+      const Store = window.CarsAppStorage;
+      if (!Store) return;
+
+      const users = Store.getUsers();
+      const activeLabel = document.getElementById('activePlayersLabel');
+      if (users && users.p1 && activeLabel) {
+        activeLabel.textContent = 'Текущий пилот: ' + users.p1;
+      }
+
+      const tbody = document.getElementById('ratingBody');
+      const last = Store.getLastResult();
+
+      function render() {
+        if (!tbody) return;
+        const rows = Store.getLeaderboard();
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:1.5em;">Пока нет сохранённых результатов. Сыграйте первый заезд!</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(function (r, idx) {
+          const cls = (last && last.id === r.id) ? ' class="highlight-row"' : '';
+          return '<tr' + cls + '><td>' + (idx + 1) + '</td><td>' + r.playerName + '</td><td>' + r.mode + '</td><td>' + r.levelsPassed + ' / 3</td><td>' + r.totalScore + '</td><td>' + r.penalties + '</td><td>' + r.date + '</td></tr>';
+        }).join('');
+      }
+
+      const clearBtn = document.getElementById('clearRatingBtn');
+      if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+          if (confirm('Очистить всю таблицу рейтинга?')) {
+            Store.clearLeaderboard();
+            render();
+          }
+        });
+      }
+
+      render();
+});
+</script>
+
+</body>
+</html>

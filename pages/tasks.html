@@ -1,24 +1,24 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Задания - DinoWorld</title>
-  <link rel="stylesheet" href="../css/style.css">
-  <link rel="stylesheet" href="../css/pic.css">
-  <link rel="stylesheet" href="../css/dom-test.css">
-  <script src="../js/dom-test.js" defer></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Задания - DinoWorld</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/pic.css">
+    <link rel="stylesheet" href="../css/dom-test.css">
+    <link rel="stylesheet" href="../css/words.css">
+    <script src="../js/dom-test.js" defer></script>
+    <script src="../js/words.js" defer></script>
 </head>
 <body>
-
 <div id="container" class="site">
-
   <header id="header" class="site-header">
     <a id="logo" class="site-header__brand" href="../index.html" aria-label="DinoWorld - главная">
       <span id="logo-mark" class="site-header__mark" aria-hidden="true"><span class="logo-toe"></span></span>
       <span id="logo-text" class="site-header__name">DinoWorld</span>
     </a>
-    <p id="site-slogan" class="site-header__slogan">Учебный проект о древних ящерах</p>
+    <p id="site-slogan" class="site-header__slogan">Учебный проект о древних ящерах и веб-разработке</p>
   </header>
 
   <nav id="menu" class="site-nav" aria-label="Основное меню">
@@ -28,85 +28,72 @@
       <li class="site-nav__item"><a class="menu-link site-nav__link" href="history.html">История динозавров</a></li>
       <li class="site-nav__item"><a class="menu-link site-nav__link" href="tasks.html" aria-current="page">Задания</a></li>
       <li class="site-nav__item"><a class="menu-link site-nav__link" href="gallery.html">Галерея</a></li>
+      <li class="site-nav__item"><a class="menu-link site-nav__link nav-game-highlight" href="game.html">Игра «Автомобили»</a></li>
     </ul>
   </nav>
 
   <main id="content" class="site-content">
-<h1>Задания</h1>
-<p>В данном разделе расположены выполненные практические работы по созданию и оформлению веб-сайта.</p>
+      <h1>Задания</h1>
+      <p>В данном разделе расположены выполненные практические работы по созданию и оформлению веб-сайта.</p>
 
-<h2>Задание 1. Рисунок средствами CSS</h2>
-<p>В работе был создан рисунок динозавра без использования готовых изображений. Все части персонажа выполнены с помощью HTML-элементов и CSS-свойств: размеров, цветов, границ, трансформаций и позиционирования.</p>
-<div class="picture" role="img" aria-label="Зелёный динозаврик">
-      <div class="branch">
-        <span class="leaf leaf-a"></span>
-        <span class="leaf leaf-b"></span>
-        <span class="leaf leaf-c"></span>
+      <h2>Задание 1. Рисунок средствами CSS</h2>
+      <p>В работе был создан рисунок динозавра без использования готовых изображений. Все части персонажа выполнены с помощью HTML-элементов и CSS-свойств: размеров, цветов, границ, трансформаций и позиционирования.</p>
+      <div class="picture" role="img" aria-label="Зелёный динозаврик">
+          <div class="branch"><span class="leaf leaf-a"></span><span class="leaf leaf-b"></span><span class="leaf leaf-c"></span></div>
+          <div class="dino">
+              <div class="tail"></div><div class="body"></div><div class="belly"></div>
+              <div class="back-leg leg-left"><span class="foot"></span></div>
+              <div class="back-leg leg-right"><span class="foot"></span></div>
+              <div class="neck"></div><div class="head"></div>
+              <span class="eye eye-left"></span><span class="eye eye-right"></span>
+              <span class="nostril"></span><span class="mouth"></span>
+              <span class="tooth tooth-a"></span><span class="tooth tooth-b"></span>
+              <span class="horn horn-a"></span><span class="horn horn-b"></span>
+              <div class="arm arm-left"><span></span></div><div class="arm arm-right"><span></span></div>
+          </div>
+          <div class="grass grass-a"></div><div class="grass grass-b"></div><div class="grass grass-c"></div>
+          <div class="ground"></div>
       </div>
 
-      <div class="dino">
-        <div class="tail"></div>
-        <div class="body"></div>
-        <div class="belly"></div>
+      <h2>Задание 2. Flexbox-анимация</h2>
+      <p>В работе изучена технология Flexbox, которая используется для удобного расположения элементов на странице. Создана интерактивная сцена с объектами, изменяющими своё положение и состояние с помощью HTML и CSS.</p>
+      <iframe class="lab-frame" src="../labs/flexbox/index.html" title="Flexbox-ролик"></iframe>
+      <iframe class="lab-frame" src="../labs/flexbox/index.html" title="Flexbox-ролик"></iframe>
 
-        <div class="back-leg leg-left">
-          <span class="foot"></span>
-        </div>
-        <div class="back-leg leg-right">
-          <span class="foot"></span>
-        </div>
-
-        <div class="neck"></div>
-        <div class="head"></div>
-        <span class="eye eye-left"></span>
-        <span class="eye eye-right"></span>
-        <span class="nostril"></span>
-        <span class="mouth"></span>
-        <span class="tooth tooth-a"></span>
-        <span class="tooth tooth-b"></span>
-        <span class="horn horn-a"></span>
-        <span class="horn horn-b"></span>
-        <div class="arm arm-left"><span></span></div>
-        <div class="arm arm-right"><span></span></div>
+      <h2 id="dom-test">Задание 3. DOM-тест</h2>
+      <p>Интерактивный тест «Слэнг» (вариант 1) проверяет знания современных разговорных выражений. Вопросы и варианты ответов хранятся в массиве JavaScript и выводятся в случайном порядке. Каждый вопрос можно открыть отдельно, а после выбора ответа пользователь получает пояснение и видит результат.</p>
+      <p>Для прохождения теста выберите вопрос, затем нажмите на один из предложенных вариантов. Пока ответ не выбран, перейти к следующему вопросу нельзя. При выборе правильного ответа появляется пояснение, а блоки ответов перемещаются с помощью CSS-анимации. После завершения всех вопросов отображается статистика. Можно нажать на любой вопрос и посмотреть правильный ответ.</p>
+      <div class="quiz-toolbar">
+          <span id="quiz-progress"></span>
+          <button id="quiz-restart" type="button">Начать заново</button>
       </div>
+      <p id="quiz-status" aria-live="polite"></p>
+      <div id="quiz-area"></div>
+      <p id="quiz-result" aria-live="polite" hidden></p>
 
-      <div class="grass grass-a"></div>
-      <div class="grass grass-b"></div>
-      <div class="grass grass-c"></div>
+      <h2>Задание 4. Слова (вариант 2)</h2>
+      <section class="words-app" aria-label="Задание Слова, вариант 2">
+          <section class="words-workspace-section"><div id="words-workspace" class="words-workspace"></div></section>
+          <div class="words-lower-stage">
+              <section class="words-source-section"><div id="words-source" class="words-source"></div></section>
+              <section class="words-output-section">
+                  <div class="words-input-row">
+                      <input id="words-input" type="text" value="лес - бочка - 20 - бык - крик - 3 - Бок" autocomplete="off" spellcheck="false">
+                      <button id="words-parse" type="button">Разобрать</button>
+                  </div>
+                  <div id="words-output" class="words-output"></div>
+              </section>
+          </div>
+      </section>
 
-      <div class="ground"></div>
-    </div>
-
-    
-
-
-<h2>Задание 2. Flexbox-анимация</h2>
-<p>В работе изучена технология Flexbox, которая используется для удобного расположения элементов на странице. Создана интерактивная сцена с объектами, изменяющими своё положение и состояние с помощью HTML и CSS.</p>
-<iframe class="lab-frame" src="../labs/flexbox/index.html" title="Flexbox-ролик"></iframe>
-<p>В ролике показана работа элементов, расположенных с помощью Flexbox. При взаимодействии пользователя изменяется положение объектов и запускаются CSS-анимации.</p>
-
-<h2 id="dom-test">Задание 3. DOM-тест</h2>
-<p>Интерактивный тест «Слэнг» (вариант 1) проверяет знания современных разговорных выражений. Вопросы и варианты ответов хранятся в массиве JavaScript и выводятся в случайном порядке. Каждый вопрос можно открыть отдельно, а после выбора ответа пользователь получает пояснение и видит результат.</p>
-<p>Для прохождения теста выберите вопрос, затем нажмите на один из предложенных вариантов. Пока ответ не выбран, перейти к следующему вопросу нельзя. При выборе правильного ответа появляется пояснение, а блоки ответов перемещаются с помощью CSS-анимации. После завершения всех вопросов отображается статистика. Можно нажать на любой вопрос и посмотреть правильный ответ.</p>
-<div class="quiz-toolbar">
-    <span id="quiz-progress"></span>
-    <button id="quiz-restart" type="button">Начать заново</button>
-</div>
-<p id="quiz-status" aria-live="polite"></p>
-<div id="quiz-area"></div>
-<p id="quiz-result" aria-live="polite" hidden></p>
-
-<h2>Курсовая работа</h2>
-<p>Раздел подготовлен для размещения материалов курсового проекта. Здесь будут добавляться описание, результаты разработки и дополнительные страницы.</p>
-</main>
-
-  <div id="clear-content"></div>
+      <h2>Курсовая работа: Игра «Автомобили»</h2>
+      <p>Курсовой проект перенесён на отдельную вкладку сайта с поддержкой трёх уникальных автомобильных уровней, случайных трасс с фото-текстурами, вылета с дороги и режима на двух игроков (WASD и Стрелки).</p>
+      <p><a class="dino-btn-link" href="game.html">Открыть вкладку «Игра „Автомобили“» →</a></p>
+  </main>
 
   <footer id="footer" class="site-footer">
-    <p>DinoWorld - учебный проект по вёрстке</p>
+    <p>DinoWorld — учебный проект по вёрстке</p>
   </footer>
-
 </div>
-
 </body>
 </html>
