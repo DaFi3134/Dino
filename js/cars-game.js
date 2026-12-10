@@ -118,7 +118,7 @@
     'activePlayersLabel', 'levelTabs', 'speedLabel', 'speedSlider', 'speedValue',
     'calcTimeBox', 'trackTag', 'offroadAlert', 'missionTitle', 'missionText',
     'l2ModeBox', 'statTime', 'statGoal', 'statScore', 'statPenalty', 'gameMessage',
-    'startBtn', 'resetBtn', 'finishLevelBtn', 'randomTrackBtn', 'finishAllBtn',
+    'startBtn', 'resetBtn', 'finishLevelBtn', 'randomTrackBtn', 'finishAllBtn', 'mobilePad',
     'levelModal', 'modalTitle', 'modalDesc', 'modalNextBtn', 'modalRetryBtn'
   ].map(id => [id, document.getElementById(id)]));
 
@@ -214,13 +214,15 @@
 
     if (lvl === 1) {
       els.missionTitle.textContent = 'Уровень 1: Точный маршрут';
-      els.missionText.textContent = 'Веди оранжевую машину (мышью, WASD или Стрелками) по ломаной трассе в темпе синей машины. Не съезжай с асфальта!';
+      els.missionText.textContent = 'Перемещай оранжевую машину только мышью или пальцем, перетаскивая её по маршруту. Клавиатура и экранные кнопки на этом уровне отключены.';
+      els.mobilePad.hidden = true;
       els.l2ModeBox.hidden = true;
       state.l1 = { progress: 0, checkpoints: [0.25, 0.55, 0.82], passed: new Set(), score: 0, penalties: 0, offroadTicks: 0 };
       els.statGoal.textContent = '0 / 3 точек';
     } else if (lvl === 2) {
       els.missionTitle.textContent = 'Уровень 2: Гран-при Формулы-1';
       els.missionText.textContent = 'Кольцевая трасса F1 (2 круга). Вылет за поребрик на траву/гравий замедляет болид и даёт штраф. Выберите соперника: бот или друг!';
+      els.mobilePad.hidden = false;
       els.l2ModeBox.hidden = false;
 
       const pts = state.track.points;
@@ -244,7 +246,8 @@
       els.statGoal.textContent = '0 / 2 круга';
     } else {
       els.missionTitle.textContent = 'Уровень 3: Скоростной автобан';
-      els.missionText.textContent = 'Уклоняйтесь от трафика 25 сек, не вылетайте на обочину. Двойной клик по трассе включает Нитро-ускорение (+бонус)!';
+      els.missionText.textContent = 'Уклоняйся от трафика 25 сек. Вперёд — навстречу машинам, вправо — направо относительно автомобиля. Двойной клик или двойное касание включает нитро.';
+      els.mobilePad.hidden = false;
       els.l2ModeBox.hidden = false;
       const cy = state.track.centerY;
       state.l3.cars = [makeCar(users.p1, '#ea580c', '#ffffff', 140, cy - 35, 0)];
@@ -440,9 +443,6 @@
 
   function stepLevel1(dt) {
     els.statTime.textContent = fmtTime(state.elapsed);
-    if (state.keys.ArrowRight || state.keys.ArrowUp || state.keys.KeyD || state.keys.KeyW) {
-      advanceL1(state.l1.progress + dt * 0.14);
-    }
     if (state.elapsed >= l1TargetSec() + 8) {
       finishCurrentLevel(false, 'Время вышло! Старайтесь двигаться в темпе синей машины.');
     }
@@ -572,10 +572,12 @@
     state.l3.cars.forEach((car, idx) => {
       const ctl = readControls(car, idx);
       const mSpd = 250 * mult;
-      if (ctl.up) car.y -= mSpd * dt;
-      if (ctl.down) car.y += mSpd * dt;
-      if (ctl.left) car.x -= mSpd * dt;
-      if (ctl.right) car.x += mSpd * dt;
+      // Машина смотрит вправо: вперёд — по оси X навстречу потоку,
+      // вправо относительно водителя — вниз по экрану (ось Y).
+      if (ctl.up) car.x += mSpd * dt;
+      if (ctl.down) car.x -= mSpd * dt;
+      if (ctl.left) car.y -= mSpd * dt;
+      if (ctl.right) car.y += mSpd * dt;
 
       car.x = Math.max(30, Math.min(canvas.width - 30, car.x));
       car.y = Math.max(25, Math.min(canvas.height - 25, car.y));
@@ -690,10 +692,27 @@
   canvas.addEventListener('pointerup', () => { state.dragging = false; });
   canvas.addEventListener('pointercancel', () => { state.dragging = false; });
 
-  canvas.addEventListener('dblclick', () => {
+  function activateNitro() {
     if (state.active && state.level === 3) {
       state.l3.nitroTimer = 2.5;
-      els.gameMessage.textContent = 'НИТРО АКТИВИРОВАНО на 2.5 сек (удвоенные очки)!';
+      els.gameMessage.textContent = 'НИТРО АКТИВИРОВАНО на 2.5 сек (ускорение и бонус к очкам)!';
+    }
+  }
+
+  canvas.addEventListener('dblclick', activateNitro);
+  let lastTap = 0;
+  let lastTapPoint = null;
+  canvas.addEventListener('pointerdown', e => {
+    if (!state.active || state.level !== 3) return;
+    const now = performance.now();
+    const pt = canvasPoint(e);
+    if (now - lastTap < 380 && lastTapPoint && Math.hypot(pt.x - lastTapPoint.x, pt.y - lastTapPoint.y) < 45) {
+      activateNitro();
+      lastTap = 0;
+      lastTapPoint = null;
+    } else {
+      lastTap = now;
+      lastTapPoint = pt;
     }
   });
 
@@ -705,7 +724,7 @@
 
   document.querySelectorAll('.m-key').forEach(btn => {
     const k = btn.dataset.key;
-    btn.addEventListener('pointerdown', e => { e.preventDefault(); state.keys[k] = true; });
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); if (state.level !== 1) state.keys[k] = true; });
     btn.addEventListener('pointerup', e => { e.preventDefault(); state.keys[k] = false; });
     btn.addEventListener('pointerleave', () => { state.keys[k] = false; });
   });
@@ -720,6 +739,13 @@
     btn.addEventListener('click', () => {
       const id = Number(btn.dataset.level);
       if (id <= state.unlocked || state.completed[id]) setupLevel(id, true);
+    });
+  });
+
+  document.querySelectorAll('[data-dev-level]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetLevel = Number(btn.dataset.devLevel);
+      if (targetLevel >= 1 && targetLevel <= 3) setupLevel(targetLevel, true);
     });
   });
 
@@ -758,3 +784,4 @@
 
   setupLevel(1, true);
 })();
+

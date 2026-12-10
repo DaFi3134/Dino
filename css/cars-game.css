@@ -568,3 +568,8 @@
         text-align: right;
     }
 }
+
+/* Скрывать экранные кнопки на уровнях, где они отключены. */
+.mobile-pad[hidden] {
+    display: none !important;
+}
