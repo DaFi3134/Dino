@@ -122,5 +122,44 @@
 
     <script src="../js/cars-storage.js"></script>
     <script src="../js/cars-game.js"></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const pad = document.getElementById('mobilePad');
+      if (!pad) return;
+
+      function fireKey(type, key) {
+        const ev = new KeyboardEvent(type, {
+          key: key,
+          code: key,
+          bubbles: true,
+          cancelable: true
+        });
+        window.dispatchEvent(ev);
+        document.dispatchEvent(ev);
+      }
+
+      pad.querySelectorAll('.m-key[data-key]').forEach(function (btn) {
+        const key = btn.getAttribute('data-key');
+        const press = function (e) {
+          e.preventDefault();
+          btn.classList.add('is-pressed');
+          fireKey('keydown', key);
+        };
+        const release = function (e) {
+          e.preventDefault();
+          btn.classList.remove('is-pressed');
+          fireKey('keyup', key);
+        };
+
+        btn.addEventListener('pointerdown', press);
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointercancel', release);
+        btn.addEventListener('pointerleave', release);
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('touchcancel', release, { passive: false });
+      });
+    });
+    </script>
 </body>
 </html>
