@@ -54,9 +54,6 @@
     const t = Math.max(0, Math.min(1, (target - meas.cum[seg]) / segLen));
     const a = pts[seg], b = pts[(seg + 1) % pts.length];
 
-    // Направление рассчитываем по хорде фиксированной длины вокруг текущей
-    // позиции. В отличие от привязки угла к индексу полилинии, этот способ
-    // не меняет ориентацию скачком при переходе между соседними отсчётами.
     const positionAtDistance = distance => {
       let d = meas.closed
         ? ((distance % meas.total) + meas.total) % meas.total
@@ -197,9 +194,6 @@
     };
   }
 
-  // Строит непрерывную цепочку кубических кривых Безье через опорные точки.
-  // Управляющие точки рассчитываются по соседним точкам (Catmull–Rom -> Bezier),
-  // поэтому касательные на стыках совпадают и видимых углов не образуется.
   function sampleBezierPath(anchors, closed, stepsPerSegment = 64, monotonicX = false) {
     const result = [];
     const n = anchors.length;
@@ -212,8 +206,6 @@
       const p2 = anchors[(i + 1) % n];
       const p3 = closed ? anchors[(i + 2) % n] : anchors[Math.min(n - 1, i + 2)];
 
-      // Центростремительная параметризация Catmull–Rom учитывает расстояния
-      // между опорными точками и снижает риск петель и острых изломов на стыках.
       const t0 = 0;
       const t1 = t0 + centripetalStep(p0, p1);
       const t2 = t1 + centripetalStep(p1, p2);
@@ -231,8 +223,6 @@
         y: p2.y - (p3.y - p1.y) * k2
       };
 
-      // В открытой трассе сохраняем монотонность X: управляющие точки
-      // остаются внутри текущего интервала, поэтому автомобиль не едет назад.
       if (monotonicX) {
         const dx = p2.x - p1.x;
         const prevDx = i === 0 ? dx : p1.x - p0.x;
@@ -284,14 +274,11 @@
     const maxY = canvas.height - 86;
     const height = maxY - minY;
 
-    // Неравномерные промежутки дают комбинации длинных прямых и коротких связок.
     const gaps = Array.from({ length: count - 1 }, () => randomBetween(0.62, 1.48));
     const gapSum = gaps.reduce((sum, value) => sum + value, 0);
     const anchors = [];
     let x = left;
 
-    // У каждого маршрута свой набор частот, амплитуд, фаз и бокового смещения.
-    // Это не библиотека готовых форм: координата каждой точки вычисляется заново.
     const baseY = randomBetween(minY + height * 0.30, maxY - height * 0.30);
     const frequency1 = randomBetween(0.75, 2.75);
     const frequency2 = randomBetween(2.0, 4.8);
@@ -311,7 +298,6 @@
       if (i > 0) x += (right - left) * gaps[i - 1] / gapSum;
       if (i === count - 1) x = right;
 
-      // Сглаженный случайный шум не создаёт резких скачков между соседними точками.
       smoothNoise = smoothNoise * randomBetween(0.22, 0.56) + randomBetween(-noiseStrength, noiseStrength) * 0.72;
       const wave1 = amplitude1 * Math.sin(Math.PI * 2 * frequency1 * t + phase1);
       const wave2 = amplitude2 * Math.sin(Math.PI * 2 * frequency2 * t + phase2);
@@ -324,9 +310,6 @@
   }
 
   function generateOpenBezierTrack() {
-    // X опорных точек строго возрастает, поэтому маршрут является графиком y(x)
-    // и не может пересечь сам себя. Повторная генерация исключает почти прямые
-    // варианты и оставляет запас до краёв дорожного полотна.
     for (let attempt = 0; attempt < 40; attempt++) {
       const points = sampleBezierPath(makeOpenAnchors(), false, 64, true);
       let minY = Infinity, maxY = -Infinity;
@@ -364,8 +347,6 @@
            ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps));
   }
 
-  // Проверяет простоту контура по разреженной выборке кривой.
-  // Соседние сегменты, имеющие общую вершину, при проверке пропускаются.
   function hasClosedSelfIntersection(points) {
     const sampled = [];
     const stride = 4;
@@ -394,7 +375,6 @@
     const rotation = randomBetween(-0.16, 0.16);
     const maxScale = 1.31;
 
-    // Подгоняем габариты под игровое поле с учётом ширины дорожного полотна.
     const cosR = Math.cos(rotation), sinR = Math.sin(rotation);
     const extentX = Math.sqrt((rx * cosR) ** 2 + (ry * sinR) ** 2);
     const extentY = Math.sqrt((rx * sinR) ** 2 + (ry * cosR) ** 2);
@@ -404,8 +384,6 @@
     rx *= fit;
     ry *= fit;
 
-    // Неравные угловые интервалы создают участки разной длины:
-    // от протяжённых дуг до плотных связок поворотов.
     const weights = Array.from({ length: count }, () => randomBetween(0.42, 1.92));
     const weightSum = weights.reduce((sum, value) => sum + value, 0);
 
@@ -413,8 +391,6 @@
     let lobes2 = randomInt(3, Math.min(8, count - 1));
     if (lobes2 === lobes1) lobes2 = lobes2 === 8 ? 3 : lobes2 + 1;
 
-    // Частоты и амплитуды меняются для каждой трассы. Дополнительные
-    // локальные выступы/впадины ломают сходство с обычным эллипсом.
     const amplitude1 = randomBetween(0.14, 0.33);
     const amplitude2 = randomBetween(0.055, 0.19);
     const phase1 = randomBetween(0, Math.PI * 2);
@@ -459,7 +435,6 @@
   }
 
   function generateClosedBezierTrack() {
-    // Повторная генерация защищает замкнутую трассу от случайных самопересечений.
     for (let attempt = 0; attempt < 80; attempt++) {
       const anchors = makeClosedAnchors();
       const points = sampleBezierPath(anchors, true, 64);
@@ -475,7 +450,6 @@
       if (insideRoadMargin && !hasClosedSelfIntersection(points) && !hasAbruptTurn(points, true, 0.30)) return points;
     }
 
-    // Резервный случай: более спокойная, но всё ещё случайная замкнутая кривая.
     const count = 12;
     const cx = canvas.width / 2;
     const cy = canvas.height / 2;
@@ -562,8 +536,6 @@
       state.l2.startLineProgress = Number.isFinite(state.track.startProgress) ? state.track.startProgress : 0;
       state.l2.botTraveled = 0;
 
-      // Стартовая линия проходит через начальную точку замкнутой кривой.
-      // Обе машины ставятся на небольшое расстояние до неё по направлению движения.
       const lineAlong = state.l2.startLineProgress * totalLen;
       const backDist = 42;
       state.l2.startOffset = backDist / totalLen;
@@ -904,12 +876,14 @@
 
     let anyOff = false;
     state.l3.cars.forEach((car, idx) => {
-      const ctl = readControls(car, idx);
-      const mSpd = 250 * mult;
-      if (ctl.up) car.x += mSpd * dt;
-      if (ctl.down) car.x -= mSpd * dt;
-      if (ctl.left) car.y -= mSpd * dt;
-      if (ctl.right) car.y += mSpd * dt;
+        const ctl = readControls(car, idx);
+        const mSpd = 250 * mult;
+
+        if (ctl.right) car.x += mSpd * dt;
+        if (ctl.left) car.x -= mSpd * dt;
+
+        if (ctl.up) car.y -= mSpd * dt;
+        if (ctl.down) car.y += mSpd * dt;
 
       car.x = Math.max(30, Math.min(canvas.width - 30, car.x));
       car.y = Math.max(25, Math.min(canvas.height - 25, car.y));
@@ -1054,12 +1028,45 @@
   });
   window.addEventListener('keyup', e => { state.keys[e.code] = false; });
 
-  document.querySelectorAll('.m-key').forEach(btn => {
-    const k = btn.dataset.key;
-    btn.addEventListener('pointerdown', e => { e.preventDefault(); if (state.level !== 1) state.keys[k] = true; });
-    btn.addEventListener('pointerup', e => { e.preventDefault(); state.keys[k] = false; });
-    btn.addEventListener('pointerleave', () => { state.keys[k] = false; });
-  });
+    document.querySelectorAll('.m-key').forEach(btn => {
+        const getKey = () => {
+            if (state.level !== 3) return btn.dataset.key;
+
+            const mapping = {
+                forward: 'KeyD',
+                backward: 'KeyA',
+                left: 'KeyW',
+                right: 'KeyS'
+            };
+
+            return mapping[btn.dataset.role] || btn.dataset.key;
+        };
+
+        let activeKey = null;
+
+        const release = () => {
+            if (activeKey) state.keys[activeKey] = false;
+            activeKey = null;
+        };
+
+        btn.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            if (state.level === 1) return;
+
+            activeKey = getKey();
+            state.keys[activeKey] = true;
+        });
+
+        btn.addEventListener('pointerup', e => {
+            e.preventDefault();
+            release();
+        });
+
+        btn.addEventListener('pointercancel', release);
+        btn.addEventListener('pointerleave', release);
+    });
+
+
 
   els.speedSlider.addEventListener('input', () => {
     if (state.active) return;
