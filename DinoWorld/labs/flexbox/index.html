@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flexbox-ролик — вариант 3</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="animation-page">
+  <div class="scene" tabindex="0" role="img"
+       aria-label="Анимированный ролик: наведите мышь на принца или лягушку, зажмите кнопку мыши для превращения лягушки в принцессу.">
+    <div class="caption caption-hover">Ты кто?</div>
+    <div class="caption caption-active">Я принцесса!</div>
+    <div class="characters">
+      <div class="prince-wrap">
+        <img src="assets/prince2.png" class="prince-body" alt="Принц" draggable="false">
+        <img src="assets/prince3.png" class="prince-head" alt="" draggable="false">
+      </div>
+      <div class="partner-wrap">
+        <div class="frog-wrap">
+          <img src="assets/frog1.png" class="frog" alt="Лягушка" draggable="false">
+        </div>
+        <img src="assets/princess.png" class="princess" alt="Принцесса" draggable="false">
+      </div>
+    </div>
+  </div>
+</body>
+</html>
